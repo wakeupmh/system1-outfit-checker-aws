@@ -1,0 +1,25 @@
+/* The page's three fonts, latin subset, served from its own bucket. Licences: OFL-*.txt beside this file. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-weight: 600 800;
+  font-display: swap;
+  src: url(bricolage-grotesque.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-weight: 500 700;
+  font-display: swap;
+  src: url(space-grotesk.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url(space-mono-400.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 700;
+  font-display: swap;
+  src: url(space-mono-700.woff2) format("woff2");
+}

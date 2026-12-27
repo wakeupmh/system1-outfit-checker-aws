@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+bench/.images/
+.claude/worktrees/
+.terraform/
+*.tfstate
+*.tfstate.*
+infra/terraform.tfvars
+infra/backend_override.tf
+infra/bootstrap/terraform.tfvars
+infra/*.auto.tfvars
+infra/.build/
+web/config.js
+.DS_Store

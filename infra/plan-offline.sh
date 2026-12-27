@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Plan the whole stack with no AWS credentials, against a throwaway copy of infra/.
+# The credential skips live only in an override file inside that copy.
+set -euo pipefail
+
+infra="$(cd "$(dirname "$0")" && pwd)"
+repo="$(dirname "$infra")"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+mkdir -p "$work/infra"
+# The .tf files (excluding backend_override.tf), the lock file, and what they read with file(): the CodeBuild build spec.
+for f in "$infra"/*.tf; do
+  [ "$(basename "$f")" = "backend_override.tf" ] && continue
+  cp "$f" "$work/infra/"
+done
+cp "$infra/.terraform.lock.hcl" "$infra"/*.yml "$work/infra/"
+
+if [ -f "$repo/frontdoor/handler.py" ]; then
+  cp -r "$repo/frontdoor" "$work/frontdoor"
+else
+  mkdir "$work/frontdoor"
+  printf 'def handler(event, context):\n    return {"statusCode": 200}\n' > "$work/frontdoor/handler.py"
+  echo "plan-offline: frontdoor/ missing, using a stub handler" >&2
+fi
+
+cat > "$work/infra/offline_override.tf" <<'EOF'
+provider "aws" {
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+}
+EOF
+
+# The stylist's zip holds 80 MB of dependencies that a plan does not look at, so a stub stands in for make package.
+mkdir -p "$work/infra/.build/stylist"
+touch "$work/infra/.build/stylist/stub"
+
+export AWS_ACCESS_KEY_ID=AKIAOFFLINEPLAN00000 AWS_SECRET_ACCESS_KEY=offline AWS_SESSION_TOKEN=
+export AWS_PROFILE= AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
+export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-$HOME/.terraform.d/plugin-cache}"
+mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+cd "$work/infra"
+terraform init -input=false -backend=false >/dev/null
+terraform plan -input=false -refresh=false -lock=false "$@"

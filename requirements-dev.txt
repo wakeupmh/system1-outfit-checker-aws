@@ -1,0 +1,6 @@
+-r decider/requirements.txt
+-r stylist/requirements.txt
+uvicorn[standard]>=0.30
+boto3
+pytest
+httpx

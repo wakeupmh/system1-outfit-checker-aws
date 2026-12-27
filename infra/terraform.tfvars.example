@@ -1,0 +1,10 @@
+# Every setting has a default, so this file is optional. Copy it to terraform.tfvars to change one.
+
+# aws_region         = "us-east-1"
+# demo_key           = "pick-one-or-leave-unset"
+# admin_key          = "pick-one-or-leave-unset"
+# instance_type      = "ml.g5.xlarge"
+# enable_gpu         = false
+# decider_url        = "https://a-decider-you-run-elsewhere"
+# lambda_concurrency = 4
+# stylist_model      = "eu.amazon.nova-2-lite-v1:0"

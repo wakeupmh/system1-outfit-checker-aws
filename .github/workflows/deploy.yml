@@ -1,0 +1,110 @@
+name: deploy
+
+# A merge to main runs `make up`, then puts the GPU to sleep so it does not bill idle.
+# Run it by hand (Actions > deploy > Run workflow) to warm, sleep, check status, or tear everything down.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md", "bench/**", "tests/**"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "up, warm, sleep, status, or down"
+        type: choice
+        options: [up, warm, sleep, status, down]
+        default: up
+      confirm:
+        description: "Type destroy to confirm down"
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    # Merges deploy only once the setup in docs/ci.md is done and DEPLOY_ENABLED is true.
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    env:
+      ACTION: ${{ github.event_name == 'push' && 'up' || inputs.action }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_STATE_REGION: ${{ vars.TF_STATE_REGION || vars.AWS_REGION }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_instance_type: ${{ vars.INSTANCE_TYPE || 'ml.g5.xlarge' }}
+      TF_VAR_lambda_concurrency: ${{ vars.LAMBDA_CONCURRENCY || '-1' }}
+    steps:
+      - name: Refuse down without confirmation
+        if: env.ACTION == 'down' && inputs.confirm != 'destroy'
+        run: |
+          echo "::error::down deletes the whole stack. Rerun with confirm = destroy."
+          exit 1
+
+      - name: Check repository settings
+        run: |
+          missing=""
+          for v in TF_STATE_BUCKET TF_STATE_REGION TF_VAR_aws_region AWS_DEPLOY_ROLE_ARN; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing settings:$missing. See docs/ci.md."; exit 1; fi
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+
+      - uses: actions/checkout@v6
+
+      - name: Free disk for the CUDA image
+        if: env.ACTION == 'up'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+          terraform_wrapper: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: make up
+        if: env.ACTION == 'up'
+        run: make up
+
+      - name: Put the GPU to sleep after deploying
+        if: always() && env.ACTION == 'up' && vars.KEEP_WARM != 'true'
+        run: |
+          if terraform -chdir=infra output -raw frontdoor_url >/dev/null 2>&1; then
+            make sleep
+          else
+            echo "Skipping make sleep: frontdoor_url output not available"
+          fi
+
+      - name: make ${{ env.ACTION }}
+        if: env.ACTION != 'up'
+        run: |
+          if [ "$ACTION" != "down" ]; then make init; fi
+          make "$ACTION"
+
+      - name: Summary
+        if: success() && env.ACTION != 'down'
+        run: |
+          {
+            echo "### ${ACTION} done"
+            echo "Page: $(terraform -chdir=infra output -raw web_url)"
+            echo "Status: $(make -s status)"
+          } >> "$GITHUB_STEP_SUMMARY"
