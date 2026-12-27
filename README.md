@@ -25,13 +25,7 @@ Instead of asking a vision LLM to generate a paragraph of reasoning, the decider
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  B[Browser] -->|page| CF[CloudFront] --> S3[(Private S3 bucket)]
-  B -->|photos: /choose /score /facts| FD[Front door<br/>Lambda] --> SM[Decider, System 1<br/>SageMaker GPU, 0 to 1]
-  B -->|numbers only: /style| ST[Stylist<br/>Lambda + Strands] --> BR[System 2<br/>Bedrock, Amazon Nova]
-```
-
+[![Architecture: the browser opens the page from CloudFront and S3, sends the photos to a Lambda front door and the SageMaker decider, then sends only the numbers to a stylist Lambda on Bedrock](docs/architecture.png)](docs/architecture.svg)
 
 ### Measured performance
 
